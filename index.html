@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Word Duel (2P)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #111318;
+      color: #f4f6fb;
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: #1b1f2a;
+      border: 1px solid #2c3244;
+      border-radius: 16px;
+      padding: 1.75rem;
+    }
+    h1 { margin: 0 0 1rem; font-size: 1.6rem; }
+    .player-setup {
+      background: #141821;
+      border: 1px solid #262c3d;
+      border-radius: 12px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+    label { display: block; font-size: 0.85rem; color: #a7b0c5; margin-bottom: 0.35rem; }
+    input[type="text"] {
+      width: 100%;
+      padding: 0.65rem 0.8rem;
+      border-radius: 8px;
+      border: 1px solid #343c52;
+      background: #0f1218;
+      color: #fff;
+      font-size: 1rem;
+      margin-bottom: 0.75rem;
+    }
+    .picks { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+    .pick-btn {
+      padding: 0.45rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid #343c52;
+      background: #1b202d;
+      color: #fff;
+      cursor: pointer;
+      font-size: 0.95rem;
+    }
+    .pick-btn.active {
+      border-color: #6ea8fe;
+      background: #24344d;
+    }
+    button.primary {
+      width: 100%;
+      padding: 0.85rem;
+      border: none;
+      border-radius: 10px;
+      background: #4f8cff;
+      color: #fff;
+      font-size: 1.05rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary:hover { background: #3b7af5; }
+    button.secondary {
+      padding: 0.6rem 0.9rem;
+      border-radius: 8px;
+      border: 1px solid #343c52;
+      background: #141821;
+      color: #dce3f2;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .hidden { display: none; }
+    .scoreboard {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+    .score-box {
+      background: #141821;
+      border: 2px solid #262c3d;
+      border-radius: 12px;
+      padding: 0.75rem;
+      text-align: center;
+    }
+    .score-box.active-turn { border-color: #4f8cff; }
+    .score-num { font-size: 1.8rem; font-weight: 700; margin-top: 0.25rem; }
+    .arena {
+      border-radius: 14px;
+      padding: 1.5rem;
+      text-align: center;
+      background: #141821;
+      border: 2px solid #262c3d;
+      transition: background 0.25s ease, border-color 0.25s ease;
+      margin-bottom: 1rem;
+    }
+    .arena.correct {
+      background: rgba(34, 197, 94, 0.2);
+      border-color: #22c55e;
+    }
+    .arena.wrong {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: #ef4444;
+    }
+    .target-word {
+      font-size: 2.3rem;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      margin: 0.5rem 0;
+    }
+    .timer { font-size: 1.25rem; font-weight: 700; color: #fbbf24; }
+    .status { min-height: 1.5rem; margin-top: 0.5rem; font-size: 0.95rem; color: #cbd5e1; }
+    .controls { display: flex; gap: 0.6rem; justify-content: space-between; margin-top: 1rem; }
+    .color-dot {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      vertical-align: middle;
+      margin-right: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <!-- SETUP SCREEN -->
+    <div id="setup-screen">
+      <h1>Word Duel</h1>
+
+      <div class="player-setup">
+        <label for="p1-name">Player 1 Name</label>
+        <input id="p1-name" type="text" placeholder="Player 1" maxlength="16" />
+        <label>Character</label>
+        <div class="picks" id="p1-avatars"></div>
+        <div class="picks" id="p1-colors" style="margin-top: 0.5rem;"></div>
+      </div>
+
+      <div class="player-setup">
+        <label for="p2-name">Player 2 Name</label>
+        <input id="p2-name" type="text" placeholder="Player 2" maxlength="16" />
+        <label>Character</label>
+        <div class="picks" id="p2-avatars"></div>
+        <div class="picks" id="p2-colors" style="margin-top: 0.5rem;"></div>
+      </div>
+
+      <button class="primary" id="start-btn">Start Game</button>
+    </div>
+
+    <!-- GAME SCREEN -->
+    <div id="game-screen" class="hidden">
+      <div class="scoreboard">
+        <div class="score-box" id="p1-box">
+          <div id="p1-label"></div>
+          <div class="score-num" id="p1-score">0</div>
+        </div>
+        <div class="score-box" id="p2-box">
+          <div id="p2-label"></div>
+          <div class="score-num" id="p2-score">0</div>
+        </div>
+      </div>
+
+      <div class="arena" id="arena">
+        <div id="turn-label" style="color: #93c5fd; font-weight: 600;"></div>
+        <div class="timer">Time: <span id="time-left">10</span>s</div>
+        <div class="target-word" id="target-word">---</div>
+        <button class="secondary" id="speak-btn">Speak Word</button>
+        <div class="status" id="status-msg">Press "Speak Word" and say the word out loud.</div>
+      </div>
+
+      <div class="controls">
+        <button class="secondary" id="next-turn-btn">Pass / Next Turn</button>
+        <button class="secondary" id="reset-btn">Change Players</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const AVATARS = ["🦊", "🤖", "👾", "🐉"];
+    const COLORS = [
+      { name: "Blue", hex: "#4f8cff" },
+      { name: "Emerald", hex: "#22c55e" },
+      { name: "Amber", hex: "#f59e0b" },
+      { name: "Rose", hex: "#f43f5e" }
+    ];
+    const WORDS = [
+      "apple", "galaxy", "thunder", "puzzle", "velvet", "compass", "echo",
+      "lantern", "horizon", "breeze", "cobalt", "meadow", "voyage", "marble",
+      "silver", "falcon", "harbor", "prism", "ember", "cascade"
+    ];
+
+    const state = {
+      p1: { name: "Player 1", avatar: AVATARS[0], color: COLORS[0].hex, score: 0 },
+      p2: { name: "Player 2", avatar: AVATARS[1], color: COLORS[1].hex, score: 0 },
+      turn: 0, // 0 = p1, 1 = p2
+      currentWord: "",
+      timeLeft: 10,
+      timerId: null,
+      locked: false
+    };
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const recognition = SpeechRecognition ? new SpeechRecognition() : null;
+    if (recognition) {
+      recognition.lang = "en-US";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 3;
+    }
+
+    function buildPickers(containerId, items, renderItem, onSelect, defaultIndex) {
+      const wrap = document.getElementById(containerId);
+      items.forEach((item, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "pick-btn" + (idx === defaultIndex ? " active" : "");
+        renderItem(btn, item);
+        btn.addEventListener("click", () => {
+          wrap.querySelectorAll(".pick-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          onSelect(item);
+        });
+        wrap.appendChild(btn);
+      });
+    }
+
+    buildPickers("p1-avatars", AVATARS, (b, v) => (b.textContent = v), v => (state.p1.avatar = v), 0);
+    buildPickers("p1-colors", COLORS, (b, c) => {
+      b.innerHTML = `<span class="color-dot" style="background:${c.hex}"></span>${c.name}`;
+    }, c => (state.p1.color = c.hex), 0);
+
+    buildPickers("p2-avatars", AVATARS, (b, v) => (b.textContent = v), v => (state.p2.avatar = v), 1);
+    buildPickers("p2-colors", COLORS, (b, c) => {
+      b.innerHTML = `<span class="color-dot" style="background:${c.hex}"></span>${c.name}`;
+    }, c => (state.p2.color = c.hex), 2);
+
+    function pickWord() {
+      const next = WORDS[Math.floor(Math.random() * WORDS.length)];
+      state.currentWord = next === state.currentWord ? WORDS[(WORDS.indexOf(next) + 1) % WORDS.length] : next;
+      document.getElementById("target-word").textContent = state.currentWord;
+    }
+
+    function updateScoreboard() {
+      document.getElementById("p1-label").innerHTML =
+        `${state.p1.avatar} <span style="color:${state.p1.color}">${escapeHtml(state.p1.name)}</span>`;
+      document.getElementById("p2-label").innerHTML =
+        `${state.p2.avatar} <span style="color:${state.p2.color}">${escapeHtml(state.p2.name)}</span>`;
+      document.getElementById("p1-score").textContent = state.p1.score;
+      document.getElementById("p2-score").textContent = state.p2.score;
+      document.getElementById("p1-box").classList.toggle("active-turn", state.turn === 0);
+      document.getElementById("p2-box").classList.toggle("active-turn", state.turn === 1);
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    function startTurn() {
+      clearInterval(state.timerId);
+      state.locked = false;
+      state.timeLeft = 10;
+      document.getElementById("time-left").textContent = state.timeLeft;
+      const arena = document.getElementById("arena");
+      arena.classList.remove("correct", "wrong");
+
+      const activePlayer = state.turn === 0 ? state.p1 : state.p2;
+      document.getElementById("turn-label").textContent = `${activePlayer.avatar} ${activePlayer.name}'s Turn`;
+      document.getElementById("status-msg").textContent = 'Click "Speak Word" and say it clearly.';
+      pickWord();
+      updateScoreboard();
+
+      state.timerId = setInterval(() => {
+        state.timeLeft -= 1;
+        document.getElementById("time-left").textContent = state.timeLeft;
+        if (state.timeLeft <= 0) {
+          clearInterval(state.timerId);
+          if (recognition) {
+            try { recognition.abort(); } catch (_) {}
+          }
+          state.locked = true;
+          arena.classList.add("wrong");
+          document.getElementById("status-msg").textContent = "Time's up! Passing turn...";
+          setTimeout(() => {
+            state.turn = state.turn === 0 ? 1 : 0;
+            startTurn();
+          }, 1200);
+        }
+      }, 1000);
+    }
+
+    document.getElementById("start-btn").addEventListener("click", () => {
+      const n1 = document.getElementById("p1-name").value.trim();
+      const n2 = document.getElementById("p2-name").value.trim();
+      state.p1.name = n1 || "Player 1";
+      state.p2.name = n2 || "Player 2";
+      state.p1.score = 0;
+      state.p2.score = 0;
+      state.turn = 0;
+
+      document.getElementById("setup-screen").classList.add("hidden");
+      document.getElementById("game-screen").classList.remove("hidden");
+      startTurn();
+    });
+
+    document.getElementById("speak-btn").addEventListener("click", () => {
+      if (state.locked) return;
+      if (!recognition) {
+        document.getElementById("status-msg").textContent =
+          "Speech recognition isn't supported in this browser. Try Chrome or Edge on HTTPS/localhost.";
+        return;
+      }
+      const arena = document.getElementById("arena");
+      arena.classList.remove("correct", "wrong");
+      document.getElementById("status-msg").textContent = "Listening...";
+
+      recognition.onresult = (event) => {
+        if (state.locked) return;
+        const results = Array.from(event.results[0]).map(alt => alt.transcript.trim().toLowerCase());
+        const heardDisplay = event.results[0][0].transcript.trim();
+        const wordsSpoken = results.flatMap(t => t.replace(/[^a-z\s'-]/gi, "").split(/\s+/));
+
+        if (wordsSpoken.includes(state.currentWord.toLowerCase())) {
+          clearInterval(state.timerId);
+          state.locked = true;
+          arena.classList.add("correct");
+          if (state.turn === 0) state.p1.score += 1;
+          else state.p2.score += 1;
+          updateScoreboard();
+          document.getElementById("status-msg").textContent = `Correct! Heard "${heardDisplay}". +1 point!`;
+          setTimeout(() => {
+            state.turn = state.turn === 0 ? 1 : 0;
+            startTurn();
+          }, 1200);
+        } else {
+          arena.classList.add("wrong");
+          document.getElementById("status-msg").textContent = `Wrong! Heard "${heardDisplay}". Try again before time runs out!`;
+        }
+      };
+
+      recognition.onerror = (e) => {
+        document.getElementById("status-msg").textContent = `Mic error (${e.error}). Try clicking "Speak Word" again.`;
+      };
+
+      try {
+        recognition.start();
+      } catch (_) {}
+    });
+
+    document.getElementById("next-turn-btn").addEventListener("click", () => {
+      state.turn = state.turn === 0 ? 1 : 0;
+      startTurn();
+    });
+
+    document.getElementById("reset-btn").addEventListener("click", () => {
+      clearInterval(state.timerId);
+      document.getElementById("game-screen").classList.add("hidden");
+      document.getElementById("setup-screen").classList.remove("hidden");
+    });
+  </script>
+</body>
+</html>
