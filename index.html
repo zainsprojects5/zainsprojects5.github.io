@@ -207,31 +207,82 @@
       locked: false
     };
 
-    let listenTimeout = null;
+let listenTimeout = null;
 
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const recognition = SpeechRecognition ? new SpeechRecognition() : null;
-    if (recognition) {
-      recognition.lang = "en-US";
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 3;
+document.getElementById("speak-btn").addEventListener("click", () => {
+  if (state.locked) return;
+  if (!recognition) {
+    document.getElementById("status-msg").textContent =
+      "Speech recognition isn't supported in this browser. Try Chrome or Edge.";
+    return;
+  }
+
+  const arena = document.getElementById("arena");
+  const statusEl = document.getElementById("status-msg");
+  arena.classList.remove("correct", "wrong");
+  statusEl.textContent = "Listening... say the word now.";
+
+  try {
+    recognition.abort();
+  } catch (_) {}
+
+  clearTimeout(listenTimeout);
+
+  recognition.onresult = (event) => {
+    clearTimeout(listenTimeout);
+    if (state.locked) return;
+
+    const allTranscripts = [];
+    for (let i = 0; i < event.results.length; i++) {
+      for (let j = 0; j < event.results[i].length; j++) {
+        allTranscripts.push(event.results[i][j].transcript.trim().toLowerCase());
+      }
     }
 
-    function buildPickers(containerId, items, renderItem, onSelect, defaultIndex) {
-      const wrap = document.getElementById(containerId);
-      items.forEach((item, idx) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "pick-btn" + (idx === defaultIndex ? " active" : "");
-        renderItem(btn, item);
-        btn.addEventListener("click", () => {
-          wrap.querySelectorAll(".pick-btn").forEach(b => b.classList.remove("active"));
-          btn.classList.add("active");
-          onSelect(item);
-        });
-        wrap.appendChild(btn);
-      });
+    const heardDisplay = allTranscripts[0] || "";
+    const target = state.currentWord.toLowerCase();
+    const matched = allTranscripts.some(t =>
+      t.replace(/[^a-z\s'-]/gi, "").split(/\s+/).includes(target)
+    );
+
+    if (matched) {
+      clearInterval(state.timerId);
+      state.locked = true;
+      arena.classList.add("correct");
+      if (state.turn === 0) state.p1.score += 1;
+      else state.p2.score += 1;
+      updateScoreboard();
+      statusEl.textContent = `Correct! Heard "${heardDisplay}". +1 point!`;
+      setTimeout(() => {
+        state.turn = state.turn === 0 ? 1 : 0;
+        startTurn();
+      }, 1000);
+    } else {
+      arena.classList.add("wrong");
+      statusEl.textContent = `Heard "${heardDisplay || "nothing"}". Say "${state.currentWord}" again!`;
     }
+  };
+
+  recognition.onnomatch = () => {
+    clearTimeout(listenTimeout);
+    arena.classList.add("wrong");
+    statusEl.textContent = "Speech engine didn't match—click Speak Word and try again.";
+  };
+
+  recognition.onerror = (e) => {
+    clearTimeout(listenTimeout);
+    statusEl.textContent = `Mic error: ${e.error}. Check browser mic permission and click Speak Word.`;
+  };
+
+  try {
+    recognition.start();
+    listenTimeout = setTimeout(() => {
+      try { recognition.stop(); } catch (_) {}
+    }, 5000);
+  } catch (_) {
+    statusEl.textContent = "Could not start speech recognition. Click Speak Word again.";
+  }
+});
 
     buildPickers("p1-avatars", AVATARS, (b, v) => (b.textContent = v), v => (state.p1.avatar = v), 0);
     buildPickers("p1-colors", COLORS, (b, c) => {
