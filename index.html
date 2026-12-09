@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Word Duel (2P)</title>
+  <title>ikdikd</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -200,12 +200,14 @@
     const state = {
       p1: { name: "Player 1", avatar: AVATARS[0], color: COLORS[0].hex, score: 0 },
       p2: { name: "Player 2", avatar: AVATARS[1], color: COLORS[1].hex, score: 0 },
-      turn: 0, // 0 = p1, 1 = p2
+      turn: 0,
       currentWord: "",
       timeLeft: 10,
       timerId: null,
       locked: false
     };
+
+    let listenTimeout = null;
 
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const recognition = SpeechRecognition ? new SpeechRecognition() : null;
@@ -264,6 +266,7 @@
 
     function startTurn() {
       clearInterval(state.timerId);
+      clearTimeout(listenTimeout);
       state.locked = false;
       state.timeLeft = 10;
       document.getElementById("time-left").textContent = state.timeLeft;
@@ -281,6 +284,7 @@
         document.getElementById("time-left").textContent = state.timeLeft;
         if (state.timeLeft <= 0) {
           clearInterval(state.timerId);
+          clearTimeout(listenTimeout);
           if (recognition) {
             try { recognition.abort(); } catch (_) {}
           }
@@ -316,14 +320,36 @@
           "Speech recognition isn't supported in this browser. Try Chrome or Edge on HTTPS/localhost.";
         return;
       }
+
       const arena = document.getElementById("arena");
+      const statusEl = document.getElementById("status-msg");
       arena.classList.remove("correct", "wrong");
-      document.getElementById("status-msg").textContent = "Listening...";
+      statusEl.textContent = "Listening... say the word clearly.";
+
+      try {
+        recognition.abort();
+      } catch (_) {}
+
+      clearTimeout(listenTimeout);
+
+      recognition.onspeechstart = () => {
+        statusEl.textContent = "Hearing you... pause when finished.";
+      };
+
+      recognition.onspeechend = () => {
+        clearTimeout(listenTimeout);
+        try {
+          recognition.stop();
+        } catch (_) {}
+      };
 
       recognition.onresult = (event) => {
+        clearTimeout(listenTimeout);
         if (state.locked) return;
-        const results = Array.from(event.results[0]).map(alt => alt.transcript.trim().toLowerCase());
-        const heardDisplay = event.results[0][0].transcript.trim();
+
+        const lastResult = event.results[event.results.length - 1];
+        const results = Array.from(lastResult).map(alt => alt.transcript.trim().toLowerCase());
+        const heardDisplay = lastResult[0].transcript.trim();
         const wordsSpoken = results.flatMap(t => t.replace(/[^a-z\s'-]/gi, "").split(/\s+/));
 
         if (wordsSpoken.includes(state.currentWord.toLowerCase())) {
@@ -333,24 +359,45 @@
           if (state.turn === 0) state.p1.score += 1;
           else state.p2.score += 1;
           updateScoreboard();
-          document.getElementById("status-msg").textContent = `Correct! Heard "${heardDisplay}". +1 point!`;
+          statusEl.textContent = `Correct! Heard "${heardDisplay}". +1 point!`;
           setTimeout(() => {
             state.turn = state.turn === 0 ? 1 : 0;
             startTurn();
           }, 1200);
         } else {
           arena.classList.add("wrong");
-          document.getElementById("status-msg").textContent = `Wrong! Heard "${heardDisplay}". Try again before time runs out!`;
+          statusEl.textContent = `Wrong! Heard "${heardDisplay}". Try again before time runs out!`;
         }
       };
 
+      recognition.onnomatch = () => {
+        clearTimeout(listenTimeout);
+        arena.classList.add("wrong");
+        statusEl.textContent = "Didn't catch a clear word. Try again!";
+      };
+
       recognition.onerror = (e) => {
-        document.getElementById("status-msg").textContent = `Mic error (${e.error}). Try clicking "Speak Word" again.`;
+        clearTimeout(listenTimeout);
+        statusEl.textContent = `Mic error (${e.error}). Click "Speak Word" to try again.`;
+      };
+
+      recognition.onend = () => {
+        clearTimeout(listenTimeout);
+        if (!state.locked && statusEl.textContent.startsWith("Listening")) {
+          statusEl.textContent = 'Stopped listening. Click "Speak Word" to try again.';
+        }
       };
 
       try {
         recognition.start();
-      } catch (_) {}
+        listenTimeout = setTimeout(() => {
+          try {
+            recognition.stop();
+          } catch (_) {}
+        }, 4500);
+      } catch (_) {
+        statusEl.textContent = "Could not start mic. Wait a second and click Speak Word again.";
+      }
     });
 
     document.getElementById("next-turn-btn").addEventListener("click", () => {
@@ -360,6 +407,10 @@
 
     document.getElementById("reset-btn").addEventListener("click", () => {
       clearInterval(state.timerId);
+      clearTimeout(listenTimeout);
+      if (recognition) {
+        try { recognition.abort(); } catch (_) {}
+      }
       document.getElementById("game-screen").classList.add("hidden");
       document.getElementById("setup-screen").classList.remove("hidden");
     });
